@@ -1,0 +1,42 @@
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;600;700&display=swap");
+
+:root {
+  --color-canvas: #FAFAFA;
+  --color-surface: #F2F4F7;
+  --color-elevated: #FFFFFF;
+  --color-ink-primary: #11161D;
+  --color-ink-secondary: #39424E;
+  --color-ink-muted: #525D6B;
+  --color-hairline: rgba(17, 22, 29, 0.10);
+  --color-track: #E2E6EC;
+  --color-bar-muted: #9AA5B4;
+  --color-accent: #164E87;
+  --color-accent-hover: #103B66;
+  --color-success: #15603A;
+  --color-warning: #8A5300;
+  --color-danger: #A62626;
+  --font-heading: "JetBrains Mono", "IBM Plex Mono", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", monospace;
+  --font-body: "Figtree", "Work Sans", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Consolas", "Noto Sans SC", monospace;
+  --text-display-size: 28px;
+  --text-display-lh: 1.2;
+  --text-h1-size: 20px;
+  --text-h1-lh: 1.28;
+  --text-h2-size: 16px;
+  --text-h2-lh: 1.35;
+  --text-h3-size: 14px;
+  --text-h3-lh: 1.4;
+  --text-body-size: 14px;
+  --text-body-lh: 1.6;
+  --text-caption-size: 12px;
+  --text-caption-lh: 1.5;
+  --space-base-unit: 4px;
+  --space-container-reading: 680px;
+  --space-container-wide: 1240px;
+  --space-section-gap: 32px;
+  --radius-control: 4px;
+  --radius-surface: 6px;
+  --radius-modal: 8px;
+  --motion-fast: 150ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}

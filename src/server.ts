@@ -40,6 +40,14 @@ function isValidSource(value: unknown): value is MatchSource {
   return value === 'official' || value === 'perfectworld';
 }
 
+function resolveTargetSteamId(raw: unknown, fallbackSteamId: string): string {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : fallbackSteamId;
+}
+
+function errorMessageOf(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 function isAllowedDevOrigin(origin: string): boolean {
   try {
     const parsed = new URL(origin);
@@ -159,6 +167,22 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
     res.send(png);
   });
 
+  app.get('/api/auth/avatar', async (_req: Request, res: Response) => {
+    if (!provider.isAuthenticated()) {
+      res.status(404).end();
+      return;
+    }
+    const image = await provider.fetchUserAvatar();
+    if (!image) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', image.contentType);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(image.buffer);
+  });
+
   app.post('/api/auth/logout', async (_req: Request, res: Response) => {
     if (jobManager.isRunning()) {
       await jobManager.cancelCurrentJob();
@@ -186,10 +210,7 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
       return;
     }
 
-    const targetSteamId =
-      typeof body.targetSteamId === 'string' && body.targetSteamId.trim()
-        ? body.targetSteamId.trim()
-        : authSteamId;
+    const targetSteamId = resolveTargetSteamId(body.targetSteamId, authSteamId);
     const page = typeof body.page === 'number' && Number.isInteger(body.page) && body.page >= 1 ? body.page : 1;
     const pageSize =
       typeof body.pageSize === 'number' && Number.isInteger(body.pageSize) && body.pageSize >= 1 && body.pageSize <= 500
@@ -234,7 +255,7 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
       }
       const status = error instanceof ProviderRequestError ? 400 : 500;
       res.status(status).json({
-        error: error instanceof Error ? error.message : '加载比赛列表失败'
+        error: errorMessageOf(error, '加载比赛列表失败')
       });
     }
   });
@@ -257,11 +278,8 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
       return;
     }
 
-    const targetSteamId =
-      typeof body.targetSteamId === 'string' && body.targetSteamId.trim()
-        ? body.targetSteamId.trim()
-        : authSteamId;
-    if (!/^\d{17}$/.test(targetSteamId)) {
+    const targetSteamId = resolveTargetSteamId(body.targetSteamId, authSteamId);
+    if (!STEAM_ID64_RE.test(targetSteamId)) {
       res.status(400).json({ error: '目标玩家 SteamID64 必须为 17 位数字' });
       return;
     }
@@ -283,7 +301,7 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
       });
       res.json(state);
     } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : '启动导出失败' });
+      res.status(400).json({ error: errorMessageOf(error, '启动导出失败') });
     }
   });
 
@@ -301,11 +319,8 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
       return;
     }
 
-    const targetSteamId =
-      typeof body.targetSteamId === 'string' && body.targetSteamId.trim()
-        ? body.targetSteamId.trim()
-        : authSteamId;
-    if (!/^\d{17}$/.test(targetSteamId)) {
+    const targetSteamId = resolveTargetSteamId(body.targetSteamId, authSteamId);
+    if (!STEAM_ID64_RE.test(targetSteamId)) {
       res.status(400).json({ error: '目标玩家 SteamID64 必须为 17 位数字' });
       return;
     }
@@ -322,7 +337,7 @@ export function createDownloaderApp(options: AppServerOptions & { getBoundPort: 
       });
       res.json(state);
     } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : '启动最近 N 场导出失败' });
+      res.status(400).json({ error: errorMessageOf(error, '启动最近 N 场导出失败') });
     }
   });
 
@@ -556,8 +571,17 @@ export async function startDownloaderServer(
   };
 }
 
-const isEntrypoint =
-  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+function isSameFilePath(a: string, b: string): boolean {
+  const resolvedA = path.resolve(a);
+  const resolvedB = path.resolve(b);
+  return process.platform === 'win32'
+    ? resolvedA.toLowerCase() === resolvedB.toLowerCase()
+    : resolvedA === resolvedB;
+}
+
+const isEntrypoint = Boolean(
+  process.argv[1] && isSameFilePath(process.argv[1], fileURLToPath(import.meta.url))
+);
 
 if (isEntrypoint) {
   const shouldOpen = process.argv.includes('--open');
@@ -565,7 +589,7 @@ if (isEntrypoint) {
   startDownloaderServer({ port: portEnv, open: shouldOpen })
     .then(({ url }) => {
       console.log(`CS2 比赛数据下载器已启动：${url}`);
-      console.log('如需退出请点击页面右上角“退出工具”按钮，或在此终端按 Ctrl+C。');
+      console.log('如需退出请点击页面右上角“退出服务”按钮，或在此终端按 Ctrl+C。');
     })
     .catch((error) => {
       console.error('启动失败：', error instanceof Error ? error.message : String(error));

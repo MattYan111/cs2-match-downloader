@@ -23,7 +23,7 @@
     "players": [
       {
         "playerId": "76561198000000001",
-        "steamUidNum": 76561199437647584,
+        "steamUidNum": 76561198000000011,
         "nickName": "示例好友A",
         "team": 1,
         "kill": 21,
@@ -36,7 +36,7 @@
       },
       {
         "playerId": "76561198000000002",
-        "steamUidNum": 76561199437647585,
+        "steamUidNum": 76561198000000012,
         "nickName": "路人B",
         "team": 2,
         "kill": 15,

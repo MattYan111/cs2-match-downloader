@@ -13,7 +13,7 @@ test('preserves integers larger than Number.MAX_SAFE_INTEGER verbatim', () => {
   const input = `{
     "statusCode": 0,
     "data": {
-      "steamIdNum": 76561199437647584,
+      "steamIdNum": 76561198000000011,
       "unsafePlusOne": 9007199254740993,
       "floatVal": 0.9800,
       "negZero": -0,
@@ -29,14 +29,14 @@ test('preserves integers larger than Number.MAX_SAFE_INTEGER verbatim', () => {
   assert.ok(dataNode);
 
   const out = serializeLosslessJson(dataNode, 2);
-  assert.match(out, /"steamIdNum": 76561199437647584/);
+  assert.match(out, /"steamIdNum": 76561198000000011/);
   assert.match(out, /"unsafePlusOne": 9007199254740993/);
   assert.match(out, /"floatVal": 0\.9800/);
   assert.match(out, /"negZero": -0/);
   assert.match(out, /"sci": 1e5/);
   assert.doesNotMatch(out, /"statusCode"/);
 
-  assert.equal(asIdString(getObjectProp(dataNode, 'steamIdNum'), 'steamIdNum'), '76561199437647584');
+  assert.equal(asIdString(getObjectProp(dataNode, 'steamIdNum'), 'steamIdNum'), '76561198000000011');
   assert.equal(asIdString(getObjectProp(dataNode, 'unsafePlusOne'), 'unsafePlusOne'), '9007199254740993');
 });
 

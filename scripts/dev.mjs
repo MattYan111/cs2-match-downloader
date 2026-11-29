@@ -5,11 +5,13 @@ import { fileURLToPath } from 'node:url';
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const apiPort = process.env.PW_DEV_API_PORT || '18787';
 
-const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+const isWin = process.platform === 'win32';
+const npxCmd = isWin ? 'npx.cmd' : 'npx';
 
 const serverProc = spawn(npxCmd, ['tsx', 'watch', 'src/server.ts'], {
   cwd: rootDir,
   stdio: 'inherit',
+  shell: isWin,
   env: {
     ...process.env,
     PW_DEV_MODE: '1',
@@ -20,6 +22,7 @@ const serverProc = spawn(npxCmd, ['tsx', 'watch', 'src/server.ts'], {
 const uiProc = spawn(npxCmd, ['vite'], {
   cwd: rootDir,
   stdio: 'inherit',
+  shell: isWin,
   env: {
     ...process.env,
     PW_DEV_API_PORT: apiPort

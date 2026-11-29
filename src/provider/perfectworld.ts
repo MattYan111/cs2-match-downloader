@@ -110,15 +110,87 @@ interface InternalQrState {
   message: string;
 }
 
+interface CachedAvatarImage {
+  buffer: Buffer;
+  contentType: string;
+}
+
 interface InternalAuthSession {
   token: string;
   user: AuthUser;
+  cachedAvatar: CachedAvatarImage | null;
+  profileEnriched: boolean;
 }
 
 const DEFAULT_PASSPORT_BASE = 'https://passport.pwesports.cn';
 const DEFAULT_API_BASE = 'https://api.wmpvp.com';
 const APP_VERSIONS = ['3.5.4.172', '4.0.9.215'] as const;
 const QR_HOST_PATTERN = /(^|\.)(pwesports\.cn|wmpvp\.com|wanmei\.com)$/;
+const AVATAR_HOST_PATTERN =
+  /(^|\.)(wmpvp\.com|pwesports\.cn|dota2\.com\.cn|wanmei\.com|steamstatic\.com|akamaihd\.net)$/i;
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
+export function normalizeAvatarUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withScheme = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    return null;
+  }
+  if (!AVATAR_HOST_PATTERN.test(parsed.hostname)) {
+    return null;
+  }
+  if (parsed.protocol === 'http:') {
+    parsed.protocol = 'https:';
+  }
+  if (parsed.protocol !== 'https:') {
+    return null;
+  }
+  return parsed.toString();
+}
+
+export function buildAvatarFetchPlans(
+  avatarUrl: string
+): Array<{ url: string; headers: Record<string, string> }> {
+  const normalized = normalizeAvatarUrl(avatarUrl);
+  if (!normalized) return [];
+
+  const parsed = new URL(normalized);
+  const plans: Array<{ url: string; headers: Record<string, string> }> = [];
+
+  // cdn.wmpvp.com/avatars/<hash>.jpg mirrors Steam avatars and blocks empty Referer
+  const steamHashMatch =
+    parsed.hostname.toLowerCase() === 'cdn.wmpvp.com'
+      ? /^\/avatars\/([a-f0-9]{40})\.jpg$/i.exec(parsed.pathname)
+      : null;
+
+  if (steamHashMatch) {
+    plans.push({
+      url: `https://avatars.akamai.steamstatic.com/${steamHashMatch[1].toLowerCase()}_full.jpg`,
+      headers: { 'User-Agent': 'okhttp/4.11.0' }
+    });
+    plans.push({
+      url: normalized,
+      headers: { Referer: 'https://www.wmpvp.com/', 'User-Agent': 'okhttp/4.11.0' }
+    });
+  } else {
+    // img.dota2.com.cn and img.wmpvp.com reject localhost Referer with 403, succeed without Referer
+    plans.push({
+      url: normalized,
+      headers: { 'User-Agent': 'okhttp/4.11.0' }
+    });
+    plans.push({
+      url: normalized,
+      headers: { Referer: 'https://www.wmpvp.com/', 'User-Agent': 'okhttp/4.11.0' }
+    });
+  }
+
+  return plans;
+}
 
 function isAuthExpiredStatus(httpStatus: number, statusCode: number | null, errorMessage: string | null): boolean {
   if (httpStatus === 401 || httpStatus === 403) return true;
@@ -198,6 +270,104 @@ export class PerfectWorldProvider {
     if (!this.qrState) return null;
     if (this.qrState.status !== 'waiting' && this.qrState.status !== 'scanned') return null;
     return this.qrState.qrPng;
+  }
+
+  async fetchUserAvatar(): Promise<CachedAvatarImage | null> {
+    const session = this.authSession;
+    if (!session) return null;
+    if (session.cachedAvatar) return session.cachedAvatar;
+
+    if (!session.user.avatar && !session.profileEnriched) {
+      await this.enrichSessionProfile();
+    }
+
+    const avatarUrl = session.user.avatar;
+    if (!avatarUrl) return null;
+
+    const plans = buildAvatarFetchPlans(avatarUrl);
+    for (const plan of plans) {
+      try {
+        const res = await this.fetchImpl(plan.url, {
+          method: 'GET',
+          headers: plan.headers,
+          signal: AbortSignal.timeout(Math.min(this.timeoutMs, 8000))
+        });
+        if (!res.ok) continue;
+
+        const rawType = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+        const contentType = rawType === 'image/jpg' ? 'image/jpeg' : rawType;
+        if (!contentType.startsWith('image/')) continue;
+
+        const bytes = Buffer.from(await res.arrayBuffer());
+        if (bytes.length === 0 || bytes.length > MAX_AVATAR_BYTES) continue;
+
+        const cached: CachedAvatarImage = { buffer: bytes, contentType };
+        if (this.authSession === session) {
+          session.cachedAvatar = cached;
+        }
+        return cached;
+      } catch {
+        // Try next plan
+      }
+    }
+
+    return null;
+  }
+
+  private async enrichSessionProfile(): Promise<void> {
+    const session = this.authSession;
+    if (!session || session.profileEnriched) return;
+    session.profileEnriched = true;
+
+    const endpoints: Array<{ url: string; body: Record<string, unknown>; headers: Record<string, string> }> = [
+      {
+        url: `${this.apiBaseUrl}/api/csgo/home/official/detailStats`,
+        body: {
+          toSteamId: session.user.steamId,
+          mySteamId: session.user.steamId,
+          accessToken: ''
+        },
+        headers: {
+          appversion: this.workingAppVersion,
+          'User-Agent': 'okhttp/4.11.0'
+        }
+      },
+      {
+        url: `${this.apiBaseUrl}/api/csgo/home/pvp/detailStats`,
+        body: {
+          toSteamId: session.user.steamId,
+          mySteamId: session.user.steamId
+        },
+        headers: {
+          token: session.token,
+          appversion: this.workingAppVersion,
+          'User-Agent': 'okhttp/4.11.0'
+        }
+      }
+    ];
+
+    for (const ep of endpoints) {
+      if (session.user.nickname && session.user.avatar) break;
+      try {
+        const { json } = await this.postJsonLossless(ep.url, ep.body, ep.headers, false);
+        const statusCode = optionalDisplayNumber(getObjectProp(json, 'statusCode'), 'statusCode');
+        if (statusCode !== 0) continue;
+        const data = getObjectProp(json, 'data');
+        const nick =
+          asOptionalString(getObjectProp(data, 'nickName')) ??
+          asOptionalString(getObjectProp(data, 'name'));
+        const avatar = normalizeAvatarUrl(
+          asOptionalString(getObjectProp(data, 'avatar')) ??
+            asOptionalString(getObjectProp(data, 'avatarUrl'))
+        );
+        if (this.authSession === session) {
+          if (!session.user.nickname && nick) session.user.nickname = nick;
+          if (!session.user.avatar && avatar) session.user.avatar = avatar;
+        }
+      } catch {
+        // Non-critical enrichment: ignore network or mock 404 errors
+      }
+    }
   }
 
   clearAuthOnly(): void {
@@ -309,17 +479,32 @@ export class PerfectWorldProvider {
         const token = asOptionalString(getObjectProp(result, 'token'));
         const accountItem = getObjectProp(result, 'accountItem');
         const steamId = asIdString(getObjectProp(accountItem, 'steamId'), 'accountItem.steamId');
-        const nickname = asOptionalString(getObjectProp(accountItem, 'nickName'));
-        const avatar = asOptionalString(getObjectProp(accountItem, 'avatar'));
+        const rawNickname =
+          asOptionalString(getObjectProp(accountItem, 'nickName')) ??
+          asOptionalString(getObjectProp(accountItem, 'nickname')) ??
+          asOptionalString(getObjectProp(accountItem, 'name'));
+        const rawAvatar =
+          asOptionalString(getObjectProp(accountItem, 'avatar')) ??
+          asOptionalString(getObjectProp(accountItem, 'avatarUrl')) ??
+          asOptionalString(getObjectProp(accountItem, 'headImg')) ??
+          asOptionalString(getObjectProp(accountItem, 'steamAvatar'));
 
         if (!token || !steamId) {
           throw new ProviderRequestError('登录响应缺少必要账号字段');
         }
 
+        const initialAvatar = normalizeAvatarUrl(rawAvatar);
         this.authSession = {
           token,
-          user: { steamId, nickname, avatar }
+          user: { steamId, nickname: rawNickname, avatar: initialAvatar },
+          cachedAvatar: null,
+          profileEnriched: Boolean(rawNickname && initialAvatar)
         };
+
+        if (!this.authSession.profileEnriched) {
+          await this.enrichSessionProfile();
+        }
+
         this.qrState = null;
         return this.getPublicAuthState();
       }

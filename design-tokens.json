@@ -1,0 +1,65 @@
+{
+  "project": "pw-match-downloader",
+  "direction": "瑞士 3.5:8.5 不等宽双栏工作台，清透画廊白底色配普鲁士蓝唯一强调色与工业制图等宽排印（A + 5 maker-mono）",
+  "color": {
+    "canvas": "#FAFAFA",
+    "surface": "#F2F4F7",
+    "elevated": "#FFFFFF",
+    "inkPrimary": "#11161D",
+    "inkSecondary": "#39424E",
+    "inkMuted": "#525D6B",
+    "hairline": "rgba(17, 22, 29, 0.10)",
+    "track": "#E2E6EC",
+    "barMuted": "#9AA5B4",
+    "accent": "#164E87",
+    "accentHover": "#103B66",
+    "semantic": {
+      "success": "#15603A",
+      "warning": "#8A5300",
+      "danger": "#A62626"
+    }
+  },
+  "typography": {
+    "pairingId": "maker-mono",
+    "googleFontsUrl": "https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;600;700&display=swap",
+    "headingFamily": "\"JetBrains Mono\", \"IBM Plex Mono\", \"Noto Sans SC\", \"Noto Sans CJK SC\", \"PingFang SC\", \"Microsoft YaHei\", monospace",
+    "bodyFamily": "\"Figtree\", \"Work Sans\", \"Noto Sans SC\", \"Noto Sans CJK SC\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+    "monoFamily": "\"JetBrains Mono\", \"SF Mono\", \"Consolas\", \"Noto Sans SC\", monospace",
+    "pptHeadingLatin": "JetBrains Mono",
+    "pptHeadingEA": "Noto Sans SC",
+    "pptBodyLatin": "Figtree",
+    "pptBodyEA": "Noto Sans SC",
+    "numericFeatures": "tabular-nums",
+    "scale": {
+      "display": { "size": "28px", "pt": 26, "lineHeight": 1.2, "weight": 700, "tracking": "-0.025em" },
+      "h1":      { "size": "20px", "pt": 18, "lineHeight": 1.28, "weight": 700, "tracking": "-0.02em" },
+      "h2":      { "size": "16px", "pt": 15, "lineHeight": 1.35, "weight": 700, "tracking": "-0.015em" },
+      "h3":      { "size": "14px", "pt": 13, "lineHeight": 1.4, "weight": 600, "tracking": "-0.01em" },
+      "body":    { "size": "14px", "pt": 13, "lineHeight": 1.6, "weight": 400, "tracking": "0em" },
+      "caption": { "size": "12px", "pt": 11, "lineHeight": 1.5, "weight": 400, "tracking": "0em" }
+    }
+  },
+  "spacing": {
+    "baseUnit": "4px",
+    "containerReading": "680px",
+    "containerWide": "1240px",
+    "sectionGap": "32px"
+  },
+  "shape": {
+    "radiusControl": "4px",
+    "radiusSurface": "6px",
+    "radiusModal": "8px",
+    "elevationPolicy": "tonal-surface-only"
+  },
+  "motion": {
+    "durationFast": "150ms",
+    "easing": "cubic-bezier(0.2, 0, 0, 1)"
+  },
+  "imagery": {
+    "style": "零装饰配图；仅渲染实时二维码 PNG 与同源代理的玩家真实头像（断网或缺失时回退为几何首字徽标）",
+    "ratios": { "webHero": "1:1", "slide": "16:9", "socialPost": "3:4" },
+    "iconLibrary": "Lucide",
+    "iconStroke": "1.5px",
+    "iconBox": "24px"
+  }
+}

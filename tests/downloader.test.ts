@@ -7,7 +7,11 @@ import JSZip from 'jszip';
 import { createTempExportRoot, removeTempDirSafe } from '../src/export.js';
 import { ExportJobManager } from '../src/jobs.js';
 import { parsePlayerInputLines, PlayersStore } from '../src/players-store.js';
-import { PerfectWorldProvider } from '../src/provider/perfectworld.js';
+import {
+  buildAvatarFetchPlans,
+  normalizeAvatarUrl,
+  PerfectWorldProvider
+} from '../src/provider/perfectworld.js';
 import { startDownloaderServer } from '../src/server.js';
 
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -164,7 +168,7 @@ test('QR login flow, lossless single export, raw ZIP export, partial/retry, and 
     const exportedSingleText = await readFile(singleArtifact.filePath, 'utf8');
     assert.doesNotMatch(exportedSingleText, /"statusCode"/);
     assert.match(exportedSingleText, /9007199254740993/);
-    assert.match(exportedSingleText, /76561199437647584/);
+    assert.match(exportedSingleText, /76561198000000011/);
     assert.match(exportedSingleText, /"unknownFutureField"/);
     assert.equal(exportedSingleText.includes(secretToken), false);
 
@@ -528,5 +532,100 @@ test('PlayersStore persistence, API endpoints, and multi-player incremental sync
   } finally {
     await started.close();
     await removeTempDirSafe(tempRoot);
+  }
+});
+
+test('avatar URL normalization, detailStats fallback, and local /api/auth/avatar proxy', async () => {
+  const hash = '0123456789abcdef0123456789abcdef01234567';
+  assert.equal(normalizeAvatarUrl('https://evil.example/a.jpg'), null);
+  assert.equal(
+    normalizeAvatarUrl(`http://cdn.wmpvp.com/avatars/${hash}.jpg`),
+    `https://cdn.wmpvp.com/avatars/${hash}.jpg`
+  );
+
+  const plans = buildAvatarFetchPlans(`https://cdn.wmpvp.com/avatars/${hash}.jpg`);
+  assert.equal(plans[0]?.url, `https://avatars.akamai.steamstatic.com/${hash}_full.jpg`);
+  assert.equal(plans[1]?.headers.Referer, 'https://www.wmpvp.com/');
+
+  let avatarFetchCount = 0;
+  const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    if (url.endsWith('/qrAuth/applyToken')) {
+      return new Response(
+        JSON.stringify({
+          code: 0,
+          result: { accessUrl: 'https://passport.pwesports.cn/qr?accessToken=AVATAR_QR' }
+        }),
+        { status: 200 }
+      );
+    }
+    if (url.endsWith('/qrAuth/check')) {
+      return new Response(
+        `{"code":0,"result":{"status":2,"token":"TOK_AV","accountItem":{"steamId":76561198000000011,"nickName":null,"avatar":null}}}`,
+        { status: 200 }
+      );
+    }
+    if (url.endsWith('/api/csgo/home/official/detailStats')) {
+      return new Response(
+        JSON.stringify({
+          statusCode: 0,
+          data: {
+            nickName: 'EnrichedNick',
+            avatar: 'https://img.dota2.com.cn/file/de/96/test.jpg'
+          }
+        }),
+        { status: 200 }
+      );
+    }
+    if (url === 'https://img.dota2.com.cn/file/de/96/test.jpg') {
+      const headers = new Headers(init?.headers);
+      // Simulate anti-hotlink 403 if localhost Referer were forwarded
+      if (headers.get('referer')?.includes('127.0.0.1')) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      avatarFetchCount++;
+      return new Response(fakeJpeg, {
+        status: 200,
+        headers: { 'Content-Type': 'image/jpg' }
+      });
+    }
+    return new Response('Not found', { status: 404 });
+  };
+
+  const provider = new PerfectWorldProvider({ fetchImpl: mockFetch });
+  const started = await startDownloaderServer({
+    provider,
+    port: 0,
+    open: false,
+    devMode: false
+  });
+
+  try {
+    await provider.createQrCode();
+    const state = await provider.pollQrStatus();
+    assert.equal(state.user?.nickname, 'EnrichedNick');
+    assert.equal(state.user?.avatar, 'https://img.dota2.com.cn/file/de/96/test.jpg');
+
+    const res1 = await fetch(`${started.url}/api/auth/avatar`);
+    assert.equal(res1.status, 200);
+    assert.equal(res1.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await res1.arrayBuffer()), fakeJpeg);
+
+    // Second request uses in-memory session cache
+    const res2 = await fetch(`${started.url}/api/auth/avatar`);
+    assert.equal(res2.status, 200);
+    assert.equal(avatarFetchCount, 1);
+
+    await fetch(`${started.url}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Origin: started.url, 'X-PW-Client': '1' }
+    });
+
+    const resAfterLogout = await fetch(`${started.url}/api/auth/avatar`);
+    assert.equal(resAfterLogout.status, 404);
+  } finally {
+    await started.close();
   }
 });
