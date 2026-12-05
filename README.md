@@ -1,6 +1,12 @@
-# CS2 比赛数据下载器
+<p align="center">
+  <img src="images/icon.png" alt="CS2 比赛数据下载器图标" width="96" height="96" />
+</p>
 
-本地运行的轻量工具：用**完美世界电竞 App** 扫码登录，按本人或目标玩家的 SteamID64 读取**国服官匹**和**完美平台**战绩，原样导出原始比赛 JSON 或批量 ZIP 压缩包。
+<h1 align="center">CS2 比赛数据下载器</h1>
+
+<p align="center">
+  本地运行的轻量工具：用<strong>完美世界电竞 App</strong> 扫码登录，按本人或目标玩家的 SteamID64 读取<strong>国服官匹</strong>和<strong>完美平台</strong>战绩，原样导出原始比赛 JSON 或批量 ZIP 压缩包。
+</p>
 
 - **免配置运行**：Releases 提供自带 Node 运行环境的 Windows / macOS 压缩包，解压双击即可使用。
 - **支持单人查询与多玩家增量同步**：既可单人浏览勾选或快捷导出最近场次，也可维护常用好友 SteamID 名单，按各自上次水位增量拉取新比赛并跨账号自动去重打包。
